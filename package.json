@@ -1,7 +1,8 @@
 {
   "name": "aarohi-date-night",
   "private": true,
-  "scripts": { "start": "node server.js", "dev": "node --env-file=.env server.js" },
+  "main": "index.js",
+  "scripts": { "start": "node index.js", "dev": "node --env-file=.env index.js" },
   "engines": { "node": ">=22" },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

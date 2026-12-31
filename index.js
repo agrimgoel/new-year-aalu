@@ -62,9 +62,9 @@ app.post('/api/photo', admin, upload.single('file'), async (req, res) => {
     const webp = await sharp(req.file.path).rotate()
       .resize(1400, 1400, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 80 }).toBuffer();
-    const path = crypto.randomUUID() + '.webp';
-    const url = await put(path, webp, 'image/webp');
-    ok(await db.from('photos').insert({ path, url, caption: req.body.caption || '' }));
+    const filePath = crypto.randomUUID() + '.webp';
+    const url = await put(filePath, webp, 'image/webp');
+    ok(await db.from('photos').insert({ path: filePath, url, caption: req.body.caption || '' }));
     await clear();
     res.send('ok');
   } finally { await fs.rm(req.file.path, { force: true }); }
