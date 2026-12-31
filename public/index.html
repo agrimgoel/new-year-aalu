@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Our date night</title>
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Quicksand:wght@500;600;700&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    overflow: hidden;
+    height: 100dvh;
+    width: 100vw;
+    font: 500 16px Quicksand, sans-serif;
+    color: #fff4e4;
+    background: #080414;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  canvas#scene {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 1;
+  }
+  h1, h2 {
+    font: 400 clamp(2.4rem, 7vw, 4.8rem) 'Great Vibes', cursive;
+    text-align: center;
+    text-shadow: 0 0 24px rgba(255, 111, 145, 0.85), 0 0 48px rgba(255, 180, 130, 0.45);
+  }
+  button {
+    font: 700 1rem Quicksand, sans-serif;
+    border: 0;
+    border-radius: 40px;
+    padding: 12px 26px;
+    background: linear-gradient(135deg, #ff6f91, #ff9671);
+    color: #fff;
+    cursor: pointer;
+    box-shadow: 0 6px 24px rgba(255, 111, 145, 0.5);
+    transition: transform .2s, box-shadow .2s, filter .2s;
+  }
+  button:hover { transform: scale(1.06); box-shadow: 0 8px 30px rgba(255, 111, 145, 0.75); }
+  button:active { transform: scale(0.97); }
+  .layer { position: fixed; inset: 0; }
+  [hidden] { display: none !important; }
+
+  #labels {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    overflow: hidden;
+  }
+  .nametag {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    font: 700 13px Quicksand, sans-serif;
+    letter-spacing: 0.04em;
+    color: #fff6ec;
+    background: rgba(20, 10, 38, 0.55);
+    backdrop-filter: blur(6px);
+    padding: 3px 10px;
+    border-radius: 20px;
+    border: 1px solid rgba(255, 180, 200, 0.35);
+    text-shadow: 0 1px 6px rgba(0,0,0,0.8);
+    transition: opacity 0.3s;
+    white-space: nowrap;
+  }
+  .spot-label {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    font: 600 14px Quicksand, sans-serif;
+    color: #ffe8d6;
+    background: rgba(22, 10, 42, 0.65);
+    backdrop-filter: blur(8px);
+    padding: 5px 14px;
+    border-radius: 24px;
+    border: 1px solid rgba(255, 217, 138, 0.35);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+    white-space: nowrap;
+  }
+
+  #bar {
+    position: fixed;
+    top: 18px;
+    left: 0;
+    right: 0;
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    z-index: 8;
+    pointer-events: none;
+  }
+  #bar button { pointer-events: auto; }
+  #exit { background: rgba(30, 16, 54, 0.78); border: 1px solid rgba(255, 180, 200, 0.4); backdrop-filter: blur(8px); box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
+  #mute {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    z-index: 9;
+    padding: 10px 14px;
+    font-size: 1rem;
+    background: rgba(28, 14, 52, 0.7);
+    border: 1px solid rgba(255, 180, 200, 0.35);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  }
+
+  #pad {
+    position: fixed;
+    bottom: 18px;
+    left: 18px;
+    z-index: 4;
+    display: flex;
+    gap: 10px;
+    touch-action: none;
+  }
+  #pad button {
+    padding: 12px 20px;
+    background: rgba(28, 14, 52, 0.7);
+    border: 1px solid rgba(255, 180, 200, 0.35);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+  }
+
+  #hint {
+    position: fixed;
+    bottom: 22px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 4;
+    font-size: 0.85rem;
+    color: rgba(255, 240, 228, 0.7);
+    background: rgba(18, 9, 36, 0.55);
+    backdrop-filter: blur(6px);
+    padding: 6px 14px;
+    border-radius: 20px;
+    pointer-events: none;
+  }
+
+  #admin {
+    position: fixed;
+    bottom: 10px;
+    right: 12px;
+    z-index: 9;
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 12px;
+    text-decoration: none;
+  }
+  #admin:hover { color: #fff; }
+
+  .over {
+    z-index: 7;
+    background: radial-gradient(circle at 50% 40%, rgba(48, 20, 74, 0.9), rgba(12, 6, 26, 0.96));
+    backdrop-filter: blur(10px);
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 20px;
+    padding: 24px;
+    text-align: center;
+  }
+  #start p { color: #f6dce8; max-width: 420px; line-height: 1.5; }
+
+  /* 3D Circular Museum Overlay */
+  #museum {
+    z-index: 5;
+    perspective: 720px;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 35%, #4a2154 0%, #241033 60%, #12071b 100%);
+    touch-action: none;
+    cursor: ew-resize;
+  }
+  #room { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; transition: transform .15s ease-out; }
+  figure {
+    position: absolute;
+    width: 260px;
+    margin: -190px 0 0 -130px;
+    padding: 10px;
+    background: #fff7eb;
+    border: 8px solid #c99a4b;
+    box-shadow: 0 10px 55px rgba(255, 217, 138, 0.45);
+    text-align: center;
+    color: #4a2160;
+    font: 600 1.4rem Caveat;
+    border-radius: 4px;
+  }
+  figure img { width: 100%; height: 300px; object-fit: cover; display: block; border-radius: 2px; }
+
+  #wish {
+    position: fixed;
+    top: 14%;
+    width: 100%;
+    z-index: 4;
+    pointer-events: none;
+    animation: floatWish 2.4s ease-in-out infinite alternate;
+  }
+  @keyframes floatWish { to { transform: translateY(-12px); } }
+
+  /* Letter Overlay */
+  #env {
+    position: relative;
+    width: min(340px, 85vw);
+    height: 220px;
+    background: #f3d3b0;
+    cursor: pointer;
+    border: 0;
+    border-radius: 6px;
+    padding: 0;
+    margin-top: 90px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  }
+  #env span { position: absolute; inset: 0; transition: .7s; }
+  #flap { background: #e9bd94; clip-path: polygon(0 0, 100% 0, 50% 60%); transform-origin: top; z-index: 3; }
+  #note { background: #fffaf0; margin: 12px; z-index: 1; }
+  #front { background: #f6dcc0; clip-path: polygon(0 0, 50% 55%, 100% 0, 100% 100%, 0 100%); z-index: 2; }
+  #seal { z-index: 4; font-size: 44px; display: grid; place-content: center; }
+  #env.open #flap { transform: rotateX(180deg); z-index: 0; }
+  #env.open #seal { opacity: 0; }
+  #env.open #note { transform: translateY(-130px); transition-delay: .6s; }
+  #paper {
+    width: min(600px, 92vw);
+    max-height: 80dvh;
+    overflow: auto;
+    padding: 36px;
+    color: #3d2240;
+    font: 600 1.6rem/1.5 Caveat;
+    white-space: pre-wrap;
+    background: repeating-linear-gradient(#fffaf0 0 37px, #e8cfd6 38px);
+    background-attachment: local;
+    box-shadow: 0 20px 60px #000a;
+    border-radius: 6px;
+    animation: pop .8s;
+  }
+  @keyframes pop { from { transform: scale(.1) rotate(-12deg); opacity: 0; } }
+</style>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="labels">
+    <div id="tag-billu" class="nametag">Billu</div>
+    <div id="tag-aalu" class="nametag">Aalu</div>
+    <div id="tag-spot" class="spot-label" hidden></div>
+  </div>
+
+  <div id="museum" class="layer" hidden><div id="room"></div></div>
+  <h1 id="wish" hidden></h1>
+
+  <div id="letter" class="layer over" hidden>
+    <button id="env" aria-label="Open the letter">
+      <span id="note"></span>
+      <span id="front"></span>
+      <span id="flap"></span>
+      <span id="seal">❤️</span>
+    </button>
+    <div id="paper" hidden></div>
+  </div>
+
+  <div id="bar">
+    <button id="act" hidden></button>
+    <button id="exit" hidden>Exit</button>
+  </div>
+  <button id="mute" hidden aria-label="Toggle sound">🔊</button>
+  <div id="pad">
+    <button data-d="-1" aria-label="Walk left">◀</button>
+    <button data-d="1" aria-label="Walk right">▶</button>
+  </div>
+  <div id="hint" hidden>Arrow keys or A / D to walk · Enter to interact</div>
+  <a id="admin" href="admin.html">admin</a>
+
+  <div id="start" class="layer over">
+    <h1 id="hello">Our date night</h1>
+    <p>Take a moonlit walk together. Use the arrow keys (or A / D) to stroll, and press Enter at each romantic spot.</p>
+    <button id="go">Start our date</button>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Quicksand:wght@500;700&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<style>
+body{font:500 16px Quicksand,sans-serif;background:#1d1038;color:#fff4e4;max-width:560px;margin:auto;padding:20px}
+h1{font:400 3.5rem 'Great Vibes',cursive;color:#ff8fab}
+input,textarea,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:6px 0 16px;border-radius:12px;border:0}
+textarea{font:600 1.4rem Caveat}button{background:#ff6f91;color:#fff;font-weight:700;cursor:pointer}
+img{width:80px;height:80px;object-fit:cover;border-radius:8px;vertical-align:middle}
+#list button{width:auto;margin-left:10px}
+.hint{font-size:.85rem;color:#ffd2e0;margin:-8px 0 10px;display:block}
+</style>
+<h1>Just for you</h1>
+<p id="msg" role="status"></p>
+<div id="login"><input id="pw" type="password" placeholder="Password"><button id="in">Log in</button></div>
+<div id="panel" hidden>
+  <label>Start screen title<input id="title"></label>
+  <label>Love letter<textarea id="letter" rows="10"></textarea></label>
+  <label>Sky message<input id="wish" placeholder="HAPPY NEW YEAR MY LOVE"></label>
+  <label>Seconds of fireworks before the message<input id="seconds" type="number" placeholder="120"></label>
+  <button id="save">Save words</button>
+
+  <label>Add photos (pick as many as you like)<input id="files" type="file" accept="image/*" multiple></label>
+  <label>Caption for these photos<input id="caption"></label>
+  <button id="add">Upload photos</button>
+
+  <label>Background song (MP3 / audio — plays across the entire website)<input id="bgsong" type="file" accept="audio/*"></label>
+  <span id="bgstatus" class="hint"></span>
+  <button id="addbgsong">Upload background song</button>
+
+  <label>Dance floor song (MP3 / audio — plays when dancing)<input id="song" type="file" accept="audio/*"></label>
+  <span id="songstatus" class="hint"></span>
+  <button id="addsong">Upload dance song</button>
+
+  <div id="list"></div>
+</div>
+<script>
+const $=s=>document.querySelector(s),ids=['title','letter','wish','seconds'];
+let pw='';
+const say=t=>{$('#msg').textContent=t;scrollTo(0,0)};
+async function api(url,method='GET',body){
+  const json=body&&!(body instanceof FormData);
+  const r=await fetch(url,{method,headers:{'x-password':pw,...(json&&{'content-type':'application/json'})},body:json?JSON.stringify(body):body});
+  if(!r.ok){const t=await r.text();say(t);throw Error(t)}
+  return r;
+}
+async function load(){
+  const d=await(await fetch('/api/content')).json();
+  ids.forEach(i=>$('#'+i).value=d.settings[i]||'');
+  $('#bgstatus').textContent=d.settings.bgSong?'Current background song: Uploaded ✓':'No background song uploaded yet';
+  $('#songstatus').textContent=d.settings.song?'Current dance song: Uploaded ✓':'No dance song uploaded yet';
+  $('#list').innerHTML='';
+  for(const p of d.photos){
+    const row=document.createElement('p'),im=new Image(),b=document.createElement('button');
+    im.src=p.url;b.textContent='Delete';
+    b.onclick=async()=>{if(confirm('Delete this photo?')){await api('/api/photo/'+p.id,'DELETE');load()}};
+    row.append(im,' '+p.caption,b);$('#list').append(row);
+  }
+}
+$('#in').onclick=async()=>{pw=$('#pw').value;await api('/api/check');await load();$('#login').hidden=true;$('#panel').hidden=false;say('')};
+$('#save').onclick=async()=>{await api('/api/settings','PUT',Object.fromEntries(ids.map(i=>[i,$('#'+i).value])));say('Words saved')};
+async function send(url,file,caption){
+  if(file.size>4.4*1024*1024)say('Note: File is over 4.4MB; Vercel limits uploads to 4.5MB.');
+  const f=new FormData();f.append('caption',caption||'');f.append('file',file);await api(url,'POST',f);
+}
+$('#add').onclick=async()=>{
+  const all=[...$('#files').files];$('#add').disabled=true;
+  try{for(const[i,f]of all.entries()){say(`Uploading ${i+1} of ${all.length}`);await send('/api/photo',f,$('#caption').value)}say('Photos uploaded');$('#files').value=''}
+  finally{$('#add').disabled=false;load()}
+};
+$('#addbgsong').onclick=async()=>{
+  const f=$('#bgsong').files[0];
+  if(!f)return say('Choose a background song file first');
+  $('#addbgsong').disabled=true;
+  try{say('Uploading background song...');await send('/api/bg-song',f);say('Background song uploaded');$('#bgsong').value='';await load()}
+  finally{$('#addbgsong').disabled=false}
+};
+$('#addsong').onclick=async()=>{
+  const f=$('#song').files[0];
+  if(!f)return say('Choose a dance song file first');
+  $('#addsong').disabled=true;
+  try{say('Uploading dance song...');await send('/api/song',f);say('Dance song uploaded');$('#song').value='';await load()}
+  finally{$('#addsong').disabled=false}
+};
+</script>

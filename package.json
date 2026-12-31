@@ -1,0 +1,13 @@
+{
+  "name": "aarohi-date-night",
+  "private": true,
+  "scripts": { "start": "node server.js", "dev": "node --env-file=.env server.js" },
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0",
+    "express": "^5.1.0",
+    "ioredis": "^5.4.0",
+    "multer": "^2.0.2",
+    "sharp": "^0.34.0"
+  }
+}
