@@ -23,7 +23,7 @@ fetch('/api/content')
       document.title = S.title;
       $('#hello').textContent = S.title;
     }
-    if ($('#start').hidden && mode?.x !== 34) startBgSong();
+    if ($('#start').hidden) startBgSong();
   })
   .catch(() => {
     $('#start p').textContent = 'Could not load photos and letter. Refresh the page.';
@@ -769,7 +769,7 @@ function startAmbientSoundscape() {
   function scheduleBird() {
     const delay = 2600 + Math.random() * 4800;
     birdTimer = setTimeout(() => {
-      if (ambientGain && !muted && mode?.x !== 34 && ac.state === 'running') {
+      if (ambientGain && !muted && ac.state === 'running') {
         const notes = 2 + Math.floor(Math.random() * 2);
         const baseFreq = 2200 + Math.random() * 900;
         for (let n = 0; n < notes; n++) {
@@ -825,35 +825,84 @@ const fwPalette = [
 ];
 
 function playFireworkSound(type) {
-  if (muted || !window.ac || window.ac.state !== 'running') return;
-  const ac = window.ac;
+  if (muted) return;
+  const ac = ensureAudioCtx();
+  if (ac.state !== 'running') return;
   const t = ac.currentTime;
-  const dur = type === 'boom' ? 0.65 : 0.3;
+
+  if (type === 'launch') {
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(480 + Math.random() * 140, t);
+    osc.frequency.exponentialRampToValueAtTime(1350 + Math.random() * 300, t + 0.55);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.045, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.6);
+    osc.connect(g).connect(ac.destination);
+    osc.start(t);
+    osc.stop(t + 0.62);
+    return;
+  }
+
+  // Deep sub-bass thump + noise boom
+  const sub = ac.createOscillator();
+  const subG = ac.createGain();
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(125, t);
+  sub.frequency.exponentialRampToValueAtTime(34, t + 0.45);
+  subG.gain.setValueAtTime(0.32, t);
+  subG.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+  sub.connect(subG).connect(ac.destination);
+  sub.start(t);
+  sub.stop(t + 0.58);
+
+  const dur = 0.9;
   const bufSize = Math.floor(ac.sampleRate * dur);
   const buf = ac.createBuffer(1, bufSize, ac.sampleRate);
   const data = buf.getChannelData(0);
   for (let i = 0; i < bufSize; i++) {
-    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * (type === 'boom' ? 0.18 : 0.05)));
+    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * 0.24));
   }
   const src = ac.createBufferSource();
   src.buffer = buf;
   const filter = ac.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.frequency.value = type === 'boom' ? 190 : 1400;
+  filter.frequency.value = 380;
   const gain = ac.createGain();
-  gain.gain.setValueAtTime(type === 'boom' ? 0.14 : 0.04, t);
+  gain.gain.setValueAtTime(0.28, t);
   gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
   src.connect(filter).connect(gain).connect(ac.destination);
   src.start(t);
+
+  // Sparkling crackle pops after explosion
+  for (let c = 0; c < 6; c++) {
+    const delay = 0.14 + Math.random() * 0.52;
+    const cLen = Math.floor(ac.sampleRate * 0.045);
+    const cBuf = ac.createBuffer(1, cLen, ac.sampleRate);
+    const cData = cBuf.getChannelData(0);
+    for (let k = 0; k < cLen; k++) cData[k] = (Math.random() * 2 - 1) * Math.exp(-k / (ac.sampleRate * 0.01));
+    const cSrc = ac.createBufferSource();
+    cSrc.buffer = cBuf;
+    const bp = ac.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1800 + Math.random() * 1800;
+    const cg = ac.createGain();
+    cg.gain.setValueAtTime(0.08, t + delay);
+    cg.gain.exponentialRampToValueAtTime(0.001, t + delay + 0.045);
+    cSrc.connect(bp).connect(cg).connect(ac.destination);
+    cSrc.start(t + delay);
+  }
 }
 
 function launchFirework(offsetX = 0, forcedType = null) {
-  const rx = 62 + Math.random() * 34 + offsetX;
-  const rz = -20 - Math.random() * 14;
-  const targetY = 14 + Math.random() * 8;
+  playFireworkSound('launch');
+  const rx = 60 + Math.random() * 36 + offsetX;
+  const rz = -22 - Math.random() * 14;
+  const targetY = 16 + Math.random() * 9;
   const [c1, c2] = fwPalette[Math.floor(Math.random() * fwPalette.length)];
   const head = new THREE.Mesh(
-    new THREE.SphereGeometry(0.2, 8, 8),
+    new THREE.SphereGeometry(0.24, 8, 8),
     new THREE.MeshBasicMaterial({ color: 0xffe6a8 })
   );
   head.position.set(rx, 0.2, rz);
@@ -862,8 +911,8 @@ function launchFirework(offsetX = 0, forcedType = null) {
   rockets.push({
     mesh: head,
     x: rx, y: 0.2, z: rz,
-    vx: (Math.random() - 0.5) * 2.0,
-    vy: 16 + Math.random() * 4.5,
+    vx: (Math.random() - 0.5) * 2.2,
+    vy: 18 + Math.random() * 4.5,
     vz: (Math.random() - 0.5) * 1.4,
     targetY,
     forcedType,
@@ -876,7 +925,7 @@ function explodeFirework(x, y, z, c1, c2, forcedType = null) {
   playFireworkSound('boom');
   const types = ['doubleHeart', 'willow', 'chrysanthemum', 'heart', 'peony'];
   const type = forcedType || types[Math.floor(Math.random() * types.length)];
-  const count = type === 'doubleHeart' ? 280 : type === 'heart' ? 210 : 260;
+  const count = type === 'doubleHeart' ? 360 : type === 'heart' ? 280 : 340;
 
   const positions = new Float32Array(count * 6);
   const colors = new Float32Array(count * 6);
@@ -893,17 +942,17 @@ function explodeFirework(x, y, z, c1, c2, forcedType = null) {
       const t = (idx / total) * Math.PI * 2;
       const hx = 16 * Math.pow(Math.sin(t), 3);
       const hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
-      const sp = (isInner ? 0.52 : 0.88) + Math.random() * 0.08;
-      vx = hx * sp * 0.72;
-      vy = hy * sp * 0.72;
-      vz = (Math.random() - 0.5) * 2.2;
+      const sp = (isInner ? 0.85 : 1.38) + Math.random() * 0.1;
+      vx = hx * sp * 0.78;
+      vy = hy * sp * 0.78;
+      vz = (Math.random() - 0.5) * 2.8;
       if (isInner) col = c2;
     } else {
       const u = Math.random();
       const v = Math.random();
       const theta = 2 * Math.PI * u;
       const phi = Math.acos(2 * v - 1);
-      const speed = (type === 'willow' ? 11.5 : 14.5) * (0.55 + Math.random() * 0.65);
+      const speed = (type === 'willow' ? 18.0 : 23.5) * (0.55 + Math.random() * 0.65);
       vx = speed * Math.sin(phi) * Math.cos(theta);
       vy = speed * Math.cos(phi);
       vz = speed * Math.sin(phi) * Math.sin(theta);
@@ -912,8 +961,8 @@ function explodeFirework(x, y, z, c1, c2, forcedType = null) {
     sparks.push({
       x, y, z, px: x, py: y, pz: z,
       vx, vy, vz,
-      drag: type === 'willow' ? 0.942 : 0.958,
-      grav: type === 'willow' ? 4.4 : 3.1,
+      drag: type === 'willow' ? 0.94 : 0.956,
+      grav: type === 'willow' ? 4.8 : 3.2,
       col
     });
 
@@ -939,11 +988,11 @@ function explodeFirework(x, y, z, c1, c2, forcedType = null) {
   bursts.push({
     lines, geo, mat, sparks,
     life: 1.0,
-    decay: type === 'willow' ? 0.36 : 0.50
+    decay: type === 'willow' ? 0.30 : 0.40
   });
 
   // Strong dynamic illumination flash on lake, sky, and couple
-  const fl = new THREE.PointLight(c1, 44, 95, 1.3);
+  const fl = new THREE.PointLight(c1, 65, 125, 1.25);
   fl.position.set(x, y, z);
   scene.add(fl);
   flashLights.push({ light: fl, life: 1.0 });
@@ -989,9 +1038,9 @@ function updateFireworks(dt) {
       sp.y += sp.vy * dt;
       sp.z += sp.vz * dt;
       pos[j * 6] = sp.x; pos[j * 6 + 1] = sp.y; pos[j * 6 + 2] = sp.z;
-      pos[j * 6 + 3] = sp.px - sp.vx * 0.065;
-      pos[j * 6 + 4] = sp.py - sp.vy * 0.065;
-      pos[j * 6 + 5] = sp.pz - sp.vz * 0.065;
+      pos[j * 6 + 3] = sp.px - sp.vx * 0.095;
+      pos[j * 6 + 4] = sp.py - sp.vy * 0.095;
+      pos[j * 6 + 5] = sp.pz - sp.vz * 0.095;
     }
     b.geo.attributes.position.needsUpdate = true;
   }
@@ -1003,7 +1052,7 @@ function updateFireworks(dt) {
       scene.remove(f.light);
       flashLights.splice(i, 1);
     } else {
-      f.light.intensity = 44 * f.life * f.life;
+      f.light.intensity = 65 * f.life * f.life;
     }
   }
 }
@@ -1091,18 +1140,8 @@ function dance() {
   dancePivot.rotation.set(0, 0, 0);
   dancePivot.add(billu.root);
   dancePivot.add(aalu.root);
-  // Pause background song & soften nature sounds so the dance song takes center stage
-  bgAudio?.pause();
-  setAmbientLevel(0.1);
-  if (S.song) {
-    if (!audio || audio.src !== S.song) {
-      audio = new Audio(S.song);
-      audio.loop = true;
-    }
-    audio.muted = muted;
-    audio.play().catch(() => {});
-    return;
-  }
+  // Keep background song playing continuously; only use synth fallback if no background song is set
+  if (S.bgSong) return;
   const ac = ensureAudioCtx();
   let i = 0;
   const notes = [392, 494, 587, 494, 440, 523, 659, 523, 370, 440, 587, 440, 392, 494, 784, 587];
@@ -1373,11 +1412,11 @@ function animate() {
     lookZ = 0.2;
   } else if (mode?.x === 78) {
     camTargetX = 78;
-    camTargetY = 2.5;
-    camTargetZ = 5.6;
+    camTargetY = 2.6;
+    camTargetZ = 7.2;
     lookX = 78;
-    lookY = 5.2;
-    lookZ = -18;
+    lookY = 8.2;
+    lookZ = -22;
   }
 
   camera.position.x += (camTargetX - camera.position.x) * 0.07;
@@ -1441,8 +1480,8 @@ $('#mute').onclick = () => {
   $('#mute').textContent = muted ? '🔇' : '🔊';
   if (bgAudio) bgAudio.muted = muted;
   if (audio) audio.muted = muted;
-  if (!muted && mode?.x !== 34) startBgSong();
-  setAmbientLevel(mode?.x === 34 ? 0.1 : 0.42);
+  if (!muted) startBgSong();
+  setAmbientLevel(0.42);
 };
 $('#act').onclick = e => { e.target.blur(); enter(); };
 $('#exit').onclick = exit;

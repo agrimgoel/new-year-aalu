@@ -30,10 +30,6 @@ img{width:80px;height:80px;object-fit:cover;border-radius:8px;vertical-align:mid
   <span id="bgstatus" class="hint"></span>
   <button id="addbgsong">Upload background song</button>
 
-  <label>Dance floor song (MP3 / audio — plays when dancing)<input id="song" type="file" accept="audio/*"></label>
-  <span id="songstatus" class="hint"></span>
-  <button id="addsong">Upload dance song</button>
-
   <div id="list"></div>
 </div>
 <script>
@@ -50,7 +46,6 @@ async function load(){
   const d=await(await fetch('/api/content')).json();
   ids.forEach(i=>$('#'+i).value=d.settings[i]||'');
   $('#bgstatus').textContent=d.settings.bgSong?'Current background song: Uploaded ✓':'No background song uploaded yet';
-  $('#songstatus').textContent=d.settings.song?'Current dance song: Uploaded ✓':'No dance song uploaded yet';
   $('#list').innerHTML='';
   for(const p of d.photos){
     const row=document.createElement('p'),im=new Image(),b=document.createElement('button');
@@ -89,6 +84,4 @@ async function uploadSong(input,statusEl,btn,url,label){
 }
 $('#addbgsong').onclick=()=>uploadSong($('#bgsong'),$('#bgstatus'),$('#addbgsong'),'/api/bg-song','Background song');
 $('#bgsong').onchange=()=>{if($('#bgsong').files[0])uploadSong($('#bgsong'),$('#bgstatus'),$('#addbgsong'),'/api/bg-song','Background song')};
-$('#addsong').onclick=()=>uploadSong($('#song'),$('#songstatus'),$('#addsong'),'/api/song','Dance song');
-$('#song').onchange=()=>{if($('#song').files[0])uploadSong($('#song'),$('#songstatus'),$('#addsong'),'/api/song','Dance song')};
 </script>
