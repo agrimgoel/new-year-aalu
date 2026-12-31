@@ -70,18 +70,25 @@ $('#add').onclick=async()=>{
   try{for(const[i,f]of all.entries()){say(`Uploading ${i+1} of ${all.length}`);await send('/api/photo',f,$('#caption').value)}say('Photos uploaded');$('#files').value=''}
   finally{$('#add').disabled=false;load()}
 };
-$('#addbgsong').onclick=async()=>{
-  const f=$('#bgsong').files[0];
-  if(!f)return say('Choose a background song file first');
-  $('#addbgsong').disabled=true;
-  try{say('Uploading background song...');await send('/api/bg-song',f);say('Background song uploaded');$('#bgsong').value='';await load()}
-  finally{$('#addbgsong').disabled=false}
-};
-$('#addsong').onclick=async()=>{
-  const f=$('#song').files[0];
-  if(!f)return say('Choose a dance song file first');
-  $('#addsong').disabled=true;
-  try{say('Uploading dance song...');await send('/api/song',f);say('Dance song uploaded');$('#song').value='';await load()}
-  finally{$('#addsong').disabled=false}
-};
+async function uploadSong(input,statusEl,btn,url,label){
+  const f=input.files[0];
+  if(!f){input.click();return}
+  btn.disabled=true;
+  statusEl.textContent=`Uploading ${f.name}...`;
+  try{
+    say(`Uploading ${label}...`);
+    await send(url,f);
+    say(`${label} uploaded`);
+    input.value='';
+    await load();
+  }catch(e){
+    statusEl.textContent='Upload failed: '+e.message;
+  }finally{
+    btn.disabled=false;
+  }
+}
+$('#addbgsong').onclick=()=>uploadSong($('#bgsong'),$('#bgstatus'),$('#addbgsong'),'/api/bg-song','Background song');
+$('#bgsong').onchange=()=>{if($('#bgsong').files[0])uploadSong($('#bgsong'),$('#bgstatus'),$('#addbgsong'),'/api/bg-song','Background song')};
+$('#addsong').onclick=()=>uploadSong($('#song'),$('#songstatus'),$('#addsong'),'/api/song','Dance song');
+$('#song').onchange=()=>{if($('#song').files[0])uploadSong($('#song'),$('#songstatus'),$('#addsong'),'/api/song','Dance song')};
 </script>
