@@ -8,7 +8,7 @@ const $ = s => document.querySelector(s);
 
 // ── App state ───────────────────────────────────────────────────────────────
 let S = {}, photos = [];
-let playerX = 2.0, dir = 0, mode = null, yaw = 0;
+let playerX = 2.0, dir = 0, mode = null, museumYaw = 0, targetMuseumYaw = 0;
 let audio = null, bgAudio = null, synth = null, muted = false;
 let ambientStarted = false, ambientGain = null, birdTimer = null;
 let show = null;
@@ -1084,8 +1084,10 @@ function exit() {
   if (bgAudio && !muted) bgAudio.play().catch(() => {});
   setAmbientLevel(0.42);
   show = null;
+  museumRoom.visible = false;
   $('#wish').hidden = true;
-  for (const id of ['#museum', '#letter', '#paper']) $(id).hidden = true;
+  $('#museum-hint').hidden = true;
+  for (const id of ['#letter', '#paper']) $(id).hidden = true;
   $('#env').hidden = false;
   $('#env').className = '';
   // Detach couple from dancePivot back to scene
@@ -1095,45 +1097,248 @@ function exit() {
   }
 }
 
-// Museum 3D Photo Carousel
-function museum() {
-  const room = $('#room');
-  const n = Math.max(photos.length, 8);
-  const R = Math.max(560, n * 300 / 6.28);
-  room.innerHTML = '';
-  yaw = 0;
-  (photos.length ? photos : [{ caption: 'Photos are coming soon' }]).forEach((p, i) => {
-    const f = document.createElement('figure');
-    const a = i * 360 / n;
-    if (p.url) {
-      const im = new Image();
-      im.src = p.url;
-      im.decoding = 'async';
-      f.append(im);
-    }
-    f.append(p.caption || '');
-    f.dataset.a = a;
-    f.style.transform = `rotateY(${a}deg) translateZ(${-R}px)`;
-    room.append(f);
-  });
-  $('#museum').hidden = false;
-  turn();
+// ── Romantic 3D WebGL Museum Gallery Room ───────────────────────────────────
+const museumCenter = new THREE.Vector3(12, 0, -135);
+const museumRoom = new THREE.Group();
+museumRoom.position.copy(museumCenter);
+museumRoom.visible = false;
+scene.add(museumRoom);
+
+const texLoader = new THREE.TextureLoader();
+texLoader.setCrossOrigin('anonymous');
+const museumMotes = [];
+
+function createPlaqueTexture(text) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 112;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#2b1424';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.strokeStyle = '#d9a441';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(6, 6, c.width - 12, c.height - 12);
+  ctx.fillStyle = '#ffe9c8';
+  ctx.font = '600 42px Caveat, Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText((text || 'Our memory').slice(0, 38), c.width / 2, c.height / 2 + 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
-function turn() {
-  $('#room').style.transform = `translateZ(600px) rotateY(${yaw}deg)`;
-  for (const f of $('#room').children) {
-    f.style.visibility = Math.cos((+f.dataset.a + yaw) * Math.PI / 180) > 0.3 ? 'visible' : 'hidden';
+function create3DPhotoFrame(photoData) {
+  const frameGroup = new THREE.Group();
+  const fw = 3.2, fh = 3.9, depth = 0.22, border = 0.22;
+
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.85, roughness: 0.24 });
+  const innerGoldMat = new THREE.MeshStandardMaterial({ color: 0xf2c97d, metalness: 0.78, roughness: 0.28 });
+  const matBoardMat = new THREE.MeshStandardMaterial({ color: 0xfff6eb, roughness: 0.85 });
+
+  // Backing
+  const back = new THREE.Mesh(
+    new THREE.BoxGeometry(fw + border * 2, fh + border * 2, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0x2a1420, roughness: 0.8 })
+  );
+  back.position.z = -0.06;
+  frameGroup.add(back);
+
+  // Cream Museum Mat
+  const matBoard = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), matBoardMat);
+  matBoard.position.z = 0.0;
+  frameGroup.add(matBoard);
+
+  // 4 Ornate 3D Frame Bars
+  const topBar = new THREE.Mesh(new THREE.BoxGeometry(fw + border * 2, border, depth), goldMat);
+  topBar.position.set(0, fh / 2 + border / 2, 0.04);
+  frameGroup.add(topBar);
+
+  const botBar = topBar.clone();
+  botBar.position.y = -(fh / 2 + border / 2);
+  frameGroup.add(botBar);
+
+  const leftBar = new THREE.Mesh(new THREE.BoxGeometry(border, fh, depth), goldMat);
+  leftBar.position.set(-(fw / 2 + border / 2), 0, 0.04);
+  frameGroup.add(leftBar);
+
+  const rightBar = leftBar.clone();
+  rightBar.position.x = fw / 2 + border / 2;
+  frameGroup.add(rightBar);
+
+  // Inner subtle bevel trim
+  const trimTop = new THREE.Mesh(new THREE.BoxGeometry(fw + 0.08, 0.05, 0.1), innerGoldMat);
+  trimTop.position.set(0, fh / 2 + 0.025, 0.03);
+  frameGroup.add(trimTop);
+  const trimBot = trimTop.clone();
+  trimBot.position.y = -(fh / 2 + 0.025);
+  frameGroup.add(trimBot);
+
+  // Photo Canvas
+  const photoMat = new THREE.MeshStandardMaterial({ color: 0xf7e8dc, roughness: 0.55 });
+  const photoMesh = new THREE.Mesh(new THREE.PlaneGeometry(fw - 0.36, fh - 0.36), photoMat);
+  photoMesh.position.z = 0.02;
+  frameGroup.add(photoMesh);
+
+  if (photoData.url) {
+    texLoader.load(photoData.url, tex => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      photoMat.map = tex;
+      photoMat.color.setHex(0xffffff);
+      photoMat.needsUpdate = true;
+      const img = tex.image;
+      if (img && img.width && img.height) {
+        const aspect = img.width / img.height;
+        const maxW = fw - 0.36, maxH = fh - 0.36;
+        let pw = maxW, ph = maxW / aspect;
+        if (ph > maxH) { ph = maxH; pw = maxH * aspect; }
+        photoMesh.scale.set(pw / maxW, ph / maxH, 1);
+      }
+    });
   }
+
+  // Warm Picture Light Bar above frame
+  const lampArm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 8), goldMat);
+  lampArm.rotation.x = Math.PI / 2;
+  lampArm.position.set(0, fh / 2 + 0.42, 0.25);
+  frameGroup.add(lampArm);
+
+  const lampHood = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 1.3, 12), goldMat);
+  lampHood.rotation.z = Math.PI / 2;
+  lampHood.position.set(0, fh / 2 + 0.42, 0.52);
+  frameGroup.add(lampHood);
+
+  const lampGlow = new THREE.Mesh(
+    new THREE.BoxGeometry(1.15, 0.04, 0.04),
+    new THREE.MeshBasicMaterial({ color: 0xffe4a8 })
+  );
+  lampGlow.position.set(0, fh / 2 + 0.36, 0.52);
+  frameGroup.add(lampGlow);
+
+  // 3D Engraved Caption Plaque below frame
+  const plaque = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.56, 0.08),
+    new THREE.MeshStandardMaterial({ map: createPlaqueTexture(photoData.caption), roughness: 0.45 })
+  );
+  plaque.position.set(0, -(fh / 2 + 0.68), 0.02);
+  frameGroup.add(plaque);
+
+  return frameGroup;
 }
 
-let lastDragX;
-$('#museum').onpointerdown = e => lastDragX = e.clientX;
-$('#museum').onpointermove = e => {
-  if (e.pointerType === 'mouse') yaw = (e.clientX / innerWidth - 0.5) * 360;
-  else if (lastDragX !== undefined) { yaw -= (e.clientX - lastDragX) * 0.4; lastDragX = e.clientX; }
-  turn();
-};
+function museum() {
+  museumRoom.clear();
+  museumMotes.length = 0;
+  museumYaw = 0;
+  targetMuseumYaw = 0;
+
+  const list = photos.length ? photos : [{ caption: 'Our memories are coming soon' }];
+  const n = Math.max(list.length, 6);
+  const R = Math.max(8.5, n * 1.18);
+
+  // Ambient + Chandelier Warm Lighting
+  museumRoom.add(new THREE.HemisphereLight(0xffd6e6, 0x3b182c, 0.95));
+  const chandLight = new THREE.PointLight(0xffcfa0, 22, 36, 1.25);
+  chandLight.position.set(0, 6.2, 0);
+  museumRoom.add(chandLight);
+
+  // Reflective Marble Floor
+  const floor = new THREE.Mesh(
+    new THREE.CircleGeometry(R + 3.2, 64),
+    new THREE.MeshStandardMaterial({ color: 0x240f20, roughness: 0.16, metalness: 0.55 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  museumRoom.add(floor);
+
+  const medallion = new THREE.Mesh(
+    new THREE.RingGeometry(2.2, 2.45, 64),
+    new THREE.MeshBasicMaterial({ color: 0xd9a441 })
+  );
+  medallion.rotation.x = -Math.PI / 2;
+  medallion.position.y = 0.015;
+  museumRoom.add(medallion);
+
+  // Curved Velvet Plum Gallery Wall + Gold Trim
+  const wall = new THREE.Mesh(
+    new THREE.CylinderGeometry(R + 2.6, R + 2.6, 8.6, 64, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0x2e122c, roughness: 0.85, side: THREE.BackSide })
+  );
+  wall.position.y = 4.3;
+  museumRoom.add(wall);
+
+  const ceiling = new THREE.Mesh(
+    new THREE.CircleGeometry(R + 2.8, 64),
+    new THREE.MeshStandardMaterial({ color: 0x1b0b1d, roughness: 0.9, side: THREE.BackSide })
+  );
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.y = 8.6;
+  museumRoom.add(ceiling);
+
+  // Romantic Crystal & Candle Chandelier
+  const chand = new THREE.Group();
+  chand.position.set(0, 6.8, 0);
+  const chandRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.6, 0.06, 10, 48),
+    new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.88, roughness: 0.22 })
+  );
+  chandRing.rotation.x = Math.PI / 2;
+  chand.add(chandRing);
+  for (let c = 0; c < 10; c++) {
+    const ca = (c / 10) * Math.PI * 2;
+    const bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffe4aa })
+    );
+    bulb.position.set(Math.cos(ca) * 1.6, 0.16, Math.sin(ca) * 1.6);
+    chand.add(bulb);
+  }
+  museumRoom.add(chand);
+
+  // Place 3D Framed Photos around the rotunda
+  list.forEach((p, i) => {
+    const a = (i / list.length) * Math.PI * 2;
+    const frame = create3DPhotoFrame(p);
+    frame.position.set(Math.sin(a) * R, 3.1, -Math.cos(a) * R);
+    frame.lookAt(0, 3.1, 0);
+    museumRoom.add(frame);
+
+    // Subtle warm accent light every other frame
+    if (i % 2 === 0 || list.length <= 6) {
+      const fLight = new THREE.PointLight(0xffd2a6, 6.5, 9, 1.5);
+      fLight.position.set(Math.sin(a) * (R - 1.6), 4.8, -Math.cos(a) * (R - 1.6));
+      museumRoom.add(fLight);
+    }
+  });
+
+  // Floating Golden Romantic Motes inside Gallery
+  for (let m = 0; m < 70; m++) {
+    const mote = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 6, 6),
+      new THREE.MeshBasicMaterial({ color: m % 2 ? 0xffd78e : 0xff8fab, transparent: true, opacity: 0.75 })
+    );
+    const ma = Math.random() * Math.PI * 2;
+    const mr = 1.5 + Math.random() * (R - 2.2);
+    mote.position.set(Math.cos(ma) * mr, 0.6 + Math.random() * 5.2, Math.sin(ma) * mr);
+    museumRoom.add(mote);
+    museumMotes.push({ mesh: mote, baseY: mote.position.y, ph: Math.random() * 6.28 });
+  }
+
+  museumRoom.visible = true;
+  $('#museum-hint').hidden = false;
+}
+
+let isDraggingMuseum = false, lastDragX = 0;
+canvas.addEventListener('pointerdown', e => {
+  if (mode?.x !== 12) return;
+  isDraggingMuseum = true;
+  lastDragX = e.clientX;
+});
+window.addEventListener('pointermove', e => {
+  if (mode?.x !== 12 || !isDraggingMuseum) return;
+  targetMuseumYaw -= (e.clientX - lastDragX) * 0.0055;
+  lastDragX = e.clientX;
+});
+window.addEventListener('pointerup', () => isDraggingMuseum = false);
 
 function dance() {
   dancePivot.position.set(34, 0.18, 0);
@@ -1419,10 +1624,31 @@ function animate() {
     lookZ = -22;
   }
 
-  camera.position.x += (camTargetX - camera.position.x) * 0.07;
-  camera.position.y += (camTargetY - camera.position.y) * 0.07;
-  camera.position.z += (camTargetZ - camera.position.z) * 0.07;
-  camera.lookAt(lookX, lookY, lookZ);
+  if (mode?.x === 12) {
+    // 3D Museum Gallery Camera
+    if (dir !== 0) targetMuseumYaw += dir * 1.45 * dt;
+    museumYaw += (targetMuseumYaw - museumYaw) * 0.09;
+    museumMotes.forEach(m => {
+      m.mesh.position.y = m.baseY + Math.sin(t * 1.3 + m.ph) * 0.25;
+    });
+
+    const camR = 2.8;
+    camera.position.set(
+      museumCenter.x - Math.sin(museumYaw) * camR,
+      2.95 + Math.sin(t * 0.8) * 0.04,
+      museumCenter.z + Math.cos(museumYaw) * camR
+    );
+    camera.lookAt(
+      museumCenter.x + Math.sin(museumYaw) * 6.0,
+      2.95,
+      museumCenter.z - Math.cos(museumYaw) * 6.0
+    );
+  } else {
+    camera.position.x += (camTargetX - camera.position.x) * 0.07;
+    camera.position.y += (camTargetY - camera.position.y) * 0.07;
+    camera.position.z += (camTargetZ - camera.position.z) * 0.07;
+    camera.lookAt(lookX, lookY, lookZ);
+  }
 
   // Update UI & Projected Labels
   const n = near();
@@ -1439,7 +1665,7 @@ function animate() {
   billuWorld.y += 0.58;
   aaluWorld.y += 0.58;
 
-  if ($('#museum').hidden && $('#letter').hidden) {
+  if (mode?.x !== 12 && $('#letter').hidden) {
     projectLabel($('#tag-billu'), billuWorld);
     projectLabel($('#tag-aalu'), aaluWorld);
     if (n && !mode) {
@@ -1493,10 +1719,7 @@ for (const b of $('#pad').children) {
 
 window.onkeydown = e => {
   const d = { ArrowLeft: -1, ArrowRight: 1, a: -1, A: -1, d: 1, D: 1 }[e.key];
-  if (d) {
-    dir = d;
-    if (!$('#museum').hidden) { yaw += d * 8; turn(); }
-  }
+  if (d) dir = d;
   if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') enter();
   if (e.key === 'Escape') exit();
 };
